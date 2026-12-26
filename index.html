@@ -10,92 +10,103 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-html,body{height:100%;overflow:hidden;background:#000000;color:#fff8e7;touch-action:none;
-  font-family:ui-rounded,"Nunito","Quicksand",system-ui,sans-serif}
+html,body{height:100%;overflow:hidden;background:#000;color:#fff8e7;touch-action:none;
+  font-family:ui-rounded,"Nunito",system-ui,sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
-.btn{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;width:48px;height:48px;z-index:2;
-  border:0;background:none;font-size:20px;cursor:pointer;opacity:.4;filter:grayscale(1)}
-#count{position:fixed;top:calc(20px + env(safe-area-inset-top));left:0;right:0;text-align:center;
-  font-size:18px;font-weight:600;opacity:.5;pointer-events:none}
-#card{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));width:min(92vw,520px);
-  transform:translate(-50%,0);opacity:0;pointer-events:none;transition:opacity .8s;text-align:center;padding:8px}
-#card.show{opacity:1}
-#title{font-size:24px;font-weight:700}
-#fact{font-size:17px;line-height:1.4;margin-top:6px;opacity:.7}
+#count{position:fixed;top:calc(18px + env(safe-area-inset-top));left:0;right:0;text-align:center;
+  font-size:44px;font-weight:300;pointer-events:none}
+#sound{position:fixed;left:14px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2;border:0;background:none;
+  color:#fff;opacity:.35;font:14px system-ui,sans-serif;padding:10px;cursor:pointer}
+#fact{position:fixed;left:50%;bottom:calc(58px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  width:min(88vw,480px);text-align:center;font-size:18px;line-height:1.4;opacity:0;transition:opacity 1s;pointer-events:none}
+#fact.show{opacity:.8}
 </style>
 </head>
 <body>
 <canvas id="sky"></canvas>
-<button class="btn" id="sound" aria-label="Sound">🔊</button>
 <div id="count">0</div>
-<div id="card" role="status" aria-live="polite"><div id="title"></div><div id="fact"></div></div>
+<div id="fact" role="status" aria-live="polite"></div>
+<button id="sound">sound on</button>
 
 <script>
 'use strict';
-// Each picture is a list of points (0 to 1) that the child taps in order.
-const PICTURES = [
-  {name:'A heart!', colour:'#ff7a9c', pts:[[.5,.3],[.72,.12],[.94,.32],[.82,.6],[.5,.9],[.18,.6],[.06,.32],[.28,.12]],
-   fact:'Your heart is a muscle. It is about the same size as your fist.'},
-  {name:'A house!', colour:'#ffb25c', pts:[[.18,.92],[.18,.48],[.5,.12],[.82,.48],[.82,.92],[.6,.92],[.6,.66],[.4,.66],[.4,.92]],
-   fact:'A snail carries its home on its back wherever it goes.'},
-  {name:'A fish!', colour:'#60ccff', extra:[[[.22,.45],[.23,.45]]],
-   pts:[[.08,.5],[.3,.27],[.55,.24],[.72,.42],[.94,.24],[.94,.76],[.72,.58],[.55,.76],[.3,.73]],
-   fact:'Fish breathe using gills, which take oxygen out of the water.'},
-  {name:'A star!', colour:'#ffe05c', pts:[[.5,.06],[.62,.37],[.95,.39],[.69,.6],[.78,.92],[.5,.73],[.22,.92],[.31,.6],[.05,.39],[.38,.37]],
-   fact:'The Sun is a star. It looks big because it is much closer than the others.'},
-  {name:'A boat!', colour:'#40e8e0', pts:[[.06,.66],[.48,.66],[.48,.08],[.82,.56],[.48,.56],[.48,.66],[.94,.66],[.76,.9],[.24,.9]],
-   fact:'Sea otters sometimes hold paws while they sleep, so they do not drift apart.'},
-  {name:'A tree!', colour:'#7ce88a', pts:[[.5,.06],[.73,.34],[.62,.34],[.84,.62],[.58,.62],[.58,.92],[.42,.92],[.42,.62],[.16,.62],[.38,.34],[.27,.34]],
-   fact:'You can count the rings in a tree trunk to find out how old it was.'},
-  {name:'A rocket!', colour:'#c092ff', pts:[[.5,.04],[.66,.28],[.66,.62],[.86,.86],[.62,.8],[.5,.94],[.38,.8],[.14,.86],[.34,.62],[.34,.28]],
-   fact:'On the space station, astronauts float, and they sleep in bags tied to the wall.'},
-  {name:'A kite!', open:true, colour:'#ff70dc', pts:[[.5,.05],[.82,.34],[.5,.7],[.18,.34],[.5,.05],[.5,.7],[.62,.8],[.46,.87],[.58,.96]],
-   fact:'Wind is moving air. You cannot see it, but you can feel it push.'},
-  {name:'A crown!', colour:'#ffca4a', pts:[[.1,.8],[.08,.26],[.3,.52],[.5,.14],[.7,.52],[.92,.26],[.9,.8]],
-   fact:'A group of lions is called a pride.'},
-  {name:'A cat!', colour:'#ffa07a', extra:[[[.34,.46],[.34,.5]],[[.66,.46],[.66,.5]],[[.46,.62],[.5,.66],[.54,.62]],[[.02,.6],[.34,.68]],[[.02,.74],[.34,.72]],[[.98,.6],[.66,.68]],[[.98,.74],[.66,.72]]],
-   pts:[[.16,.08],[.36,.26],[.64,.26],[.84,.08],[.88,.56],[.7,.82],[.5,.9],[.3,.82],[.12,.56]],
-   fact:'A cat uses its whiskers to feel whether it can fit through a gap.'},
-  {name:'A butterfly!', colour:'#8ea8ff', extra:[[[.38,.08],[.5,.32],[.62,.08]],[[.5,.32],[.5,.68]]],
-   pts:[[.5,.32],[.7,.13],[.91,.14],[.96,.34],[.76,.51],[.9,.65],[.82,.87],[.63,.87],[.5,.68],[.37,.87],[.18,.87],[.1,.65],[.24,.51],[.04,.34],[.09,.14],[.3,.13]],
-   fact:'Butterflies can taste with their feet.'},
-  {name:'The Moon!', colour:'#e8ecff', pts:[[.66,.06],[.4,.14],[.22,.34],[.18,.58],[.3,.8],[.52,.93],[.8,.88],[.55,.74],[.45,.55],[.48,.3]],
-   fact:'The Moon does not make its own light. It reflects light from the Sun.'}
+// A fact that appears when the count reaches that number.
+const MILESTONES = {
+  2:'2, like your eyes.', 4:'4, like the legs on a dog.', 5:'5, like the fingers on one hand.',
+  6:'6, like the legs on a ladybird.', 7:'7, like the days in a week.', 8:'8, like the arms on an octopus.',
+  10:'10, like all your fingers and thumbs.', 12:'12, like the months in a year.',
+  20:'20, like a full set of baby teeth.', 26:'26, like the letters in the alphabet.',
+  32:'32, like a full set of grown-up teeth.', 52:'52, like the cards in a pack, without the jokers.',
+  60:'60, like the seconds in a minute.', 100:'100! Some tortoises live for more than 100 years.',
+  206:'206, like the bones in a grown-up body.', 365:'365, like the days in most years.',
+  500:'500! What a lot of taps.', 1000:'1000! One thousand. Amazing!'
+};
+// After that, and in between, a new fact every 25 taps.
+const FACTS = [
+  'A giraffe has seven neck bones, the same number as you.',
+  'Octopuses have three hearts.',
+  'The Sun is a star.',
+  'Butterflies can taste with their feet.',
+  'Sea otters sometimes hold paws while they sleep.',
+  'A snail carries its home on its back.',
+  'Saturn\'s rings are made of pieces of ice and rock.',
+  'Bees dance to tell each other where the flowers are.',
+  'Astronauts float inside the space station.',
+  'A baby kangaroo is called a joey.',
+  'Penguins are birds that swim instead of flying.',
+  'A blue whale is bigger than a bus.'
 ];
+const COLOURS = ['#eef2ff','#ffd166','#7ce8b2','#60ccff','#c092ff','#ff8fab','#ffa05c'];
+const PER_FRIEND = 10, MAX_FRIENDS = 6, MAX_SPARKS = 160;
 
 const $ = id => document.getElementById(id);
 const canvas = $('sky'), g = canvas.getContext('2d');
-let W, H, box;                       // screen size and the square the picture sits in
-let pic = 0, step = 0, taps = 0;     // which picture, which dot, total taps
-let state = 'play', since = 0;       // play -> done -> leaving
-let clock = 0, last = 0, moved = 0, from = null;
-let sparks = [];
-
+let W, H, count = 0, clock = 0, last = 0, factIndex = 0, factTimer;
+let pos = {u:.5, v:.5}, from = pos, moved = -9;     // dot position as a share of the play area
+let sparks = [], rings = [];
 
 function resize(){
   const r = Math.min(devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight;
   canvas.width = W*r; canvas.height = H*r;
   g.setTransform(r,0,0,r,0,0);
-  const top = 72, bottom = H > 520 ? 150 : 124;
-  const size = Math.min(W - 80, H - top - bottom, 620);
-  box = {x:(W-size)/2, y:top + (H-top-bottom-size)/2, s:size};
 }
 addEventListener('resize', resize);
 resize();
 
-const point = i => { const p = PICTURES[pic].pts[i]; return {x:box.x + p[0]*box.s, y:box.y + p[1]*box.s}; };
+const radius = () => Math.max(30, Math.min(46, Math.min(W,H)*.09));
+function toScreen(p){
+  const m = radius() + 34, top = 80 + m*.6, bottom = H - (H > 520 ? 150 : 110);
+  return {x: m + p.u*Math.max(0,W-2*m), y: top + p.v*Math.max(0,bottom-top)};
+}
+function dotNow(){
+  const k = Math.min(1,(clock-moved)/.5), s = k*k*(3-2*k), a = toScreen(from), b = toScreen(pos);
+  return {x:a.x+(b.x-a.x)*s, y:a.y+(b.y-a.y)*s};
+}
+// Far enough to be worth following, near enough for small eyes to keep up
+function newSpot(){
+  const here = toScreen(pos), reach = Math.min(W,H);
+  for (let i=0;i<40;i++){
+    const p = {u:Math.random(), v:Math.random()}, q = toScreen(p);
+    const d = Math.hypot(q.x-here.x, q.y-here.y);
+    if (d > reach*.25 && d < reach*.6) return p;
+  }
+  return {u:Math.random(), v:Math.random()};
+}
+const colour = () => COLOURS[Math.floor(count/(PER_FRIEND*(MAX_FRIENDS+1))) % COLOURS.length];
+const friends = () => Math.floor(count/PER_FRIEND) % (MAX_FRIENDS+1);
 
 /* ---------- Sound: soft music-box notes made in the browser ---------- */
 let ac, out, soundOn = true;
-const NOTES = [261.6,293.7,329.6,392,440,523.3,587.3,659.3,784,880,1046.5,1174.7];
+const NOTES = [261.6,293.7,329.6,392,440,523.3,587.3,659.3,784];
+const TUNE = [0,2,3,4,3,2,1,0,2,3,5,4,3,2,1,2,3,4,5,6,7,6,5,4,3,5,7,8,7,6,5,4];
 function unlock(){
   const A = window.AudioContext || window.webkitAudioContext;
   if (!A) return;
   if (!ac){ ac = new A(); out = ac.createGain(); out.gain.value = .7; out.connect(ac.destination); }
   if (ac.state === 'suspended') ac.resume();
 }
-function note(freq, delay=0, vol=.22){
+function note(freq, delay=0, vol=.2){
   if (!ac || !soundOn) return;
   const t = ac.currentTime + delay;
   [[1,vol],[2,vol*.18]].forEach(([m,v]) => {
@@ -107,142 +118,87 @@ function note(freq, delay=0, vol=.22){
     o.connect(e); e.connect(out); o.start(t); o.stop(t+1.7);
   });
 }
-function say(text){
-  if (!soundOn || !window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-GB'; u.rate = .85; u.pitch = 1.1;
-  speechSynthesis.speak(u);
-}
-function hush(){ if (window.speechSynthesis) speechSynthesis.cancel(); }
 
 /* ---------- Game ---------- */
-function burst(x,y,colour,n){
+function burst(x,y,c,n,speed=2.5){
   for (let i=0;i<n;i++){
-    const a = Math.random()*Math.PI*2, v = 1 + Math.random()*2.5;
-    sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,colour});
+    const a = Math.random()*Math.PI*2, v = .5 + Math.random()*speed;
+    sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c});
   }
-  sparks = sparks.slice(-150);
+  sparks = sparks.slice(-MAX_SPARKS);
 }
-
-function finish(){
-  state = 'done'; since = clock;
-  const p = PICTURES[pic];
-  $('title').textContent = p.name;
-  $('fact').textContent = p.fact;
-  $('card').classList.add('show');
-  [0,2,4,7].forEach((n,i) => note(NOTES[n+1], .25 + i*.16, .15));
-  setTimeout(() => { if (state === 'done') say(p.name + ' ' + p.fact); }, 900);
-}
-
-function next(){
-  state = 'leaving'; since = clock;
-  $('card').classList.remove('show');
-  hush();
+function showFact(text){
+  $('fact').textContent = text;
+  $('fact').classList.add('show');
+  clearTimeout(factTimer);
+  factTimer = setTimeout(() => $('fact').classList.remove('show'), 6000);
 }
 
 canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
   unlock();
-  if (state === 'done'){ if (clock - since > 2) next(); return; }   // short pause so eager taps don't skip the fact
-  if (state !== 'play') return;
-  const d = point(step);
-  if (Math.hypot(e.clientX-d.x, e.clientY-d.y) > 70){              // a miss: gentle twinkle, never a "wrong" sound
-    burst(e.clientX, e.clientY, '#ffffff', 4);
+  const d = dotNow();
+  if (Math.hypot(e.clientX-d.x, e.clientY-d.y) > radius()+38){
+    burst(e.clientX, e.clientY, '#ffffff', 4);     // a miss is a gentle twinkle, never "wrong"
     return;
   }
-  const p = PICTURES[pic];
-  burst(d.x, d.y, p.colour, 18);
-  note(NOTES[step % NOTES.length]);
+  const c = colour();
+  $('count').textContent = ++count;
+  burst(d.x, d.y, c, 14);
+  rings.push({x:d.x, y:d.y, c, age:0}); rings = rings.slice(-3);
+  const n = TUNE[(count-1) % TUNE.length];
+  note(NOTES[n]);
+  if (friends() >= 3) note(NOTES[n]*1.5, .12, .05);   // the music fills out as friends arrive
   if (navigator.vibrate) navigator.vibrate(12);
-  $('count').textContent = ++taps;
-  from = d; moved = clock; step++;
-  if (step === p.pts.length) finish();
+
+  if (count % PER_FRIEND === 0){
+    const party = friends() === 0;                  // friends burst into fireworks, then start again
+    [0,2,3,5].forEach((k,i) => note(NOTES[k], .2+i*.13, .1));
+    if (party) for (let i=0;i<6;i++) burst(Math.random()*W, H*(.2+Math.random()*.5), COLOURS[i+1], 26, 4);
+  }
+  if (MILESTONES[count]) showFact(MILESTONES[count]);
+  else if (count % 25 === 0) showFact(FACTS[factIndex++ % FACTS.length]);
+
+  from = {u:pos.u, v:pos.v}; pos = newSpot(); moved = clock;
 });
 
 $('sound').onclick = () => {
   soundOn = !soundOn; unlock();
-  $('sound').textContent = soundOn ? '🔊' : '🔇';
-  if (!soundOn) hush();
+  $('sound').textContent = soundOn ? 'sound on' : 'sound off';
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden) hush(); });
 
 /* ---------- Drawing ---------- */
-function starShape(x,y,r){
-  g.beginPath();
-  for (let i=0;i<10;i++){
-    const a = i*Math.PI/5 - Math.PI/2, q = i%2 ? r*.45 : r;
-    g.lineTo(x + Math.cos(a)*q, y + Math.sin(a)*q);
-  }
-  g.closePath(); g.fill();
-}
-function circle(x,y,r){ g.beginPath(); g.arc(x,y,r,0,Math.PI*2); }
-
-function drawPicture(){
-  const p = PICTURES[pic];
-  let lift = 0, alpha = 1;
-  if (state === 'leaving'){ const k = Math.min(1,(clock-since)/1.4); lift = -k*k*H*.5; alpha = 1-k; }
-  g.save(); g.translate(0,lift); g.globalAlpha = alpha;
-  g.lineCap = g.lineJoin = 'round';
-
-  g.beginPath();
-  for (let i=0;i<step;i++){ const a = point(i); i ? g.lineTo(a.x,a.y) : g.moveTo(a.x,a.y); }
-  if (state !== 'play'){
-    if (!p.open) g.closePath();
-  }
-  g.strokeStyle = p.colour; g.lineWidth = state === 'play' ? 2 : 3; g.stroke();
-
-  for (let i=0;i<step;i++){
-    const a = point(i);
-    g.fillStyle = '#fff8e7';
-    starShape(a.x, a.y, 8 + Math.sin(clock*3+i));
-  }
-  if (state !== 'play' && p.extra){          // finishing touches: eyes, whiskers, feelers
-    g.strokeStyle = '#fff8e7'; g.lineWidth = 3;
-    p.extra.forEach(line => {
-      g.beginPath();
-      line.forEach(([x,y]) => g.lineTo(box.x + x*box.s, box.y + y*box.s));
-      g.stroke();
-    });
-  }
-  g.restore();
-}
-
-function drawDot(){
-  const p = PICTURES[pic], to = point(step);
-  let {x,y} = to;
-  const k = from ? Math.min(1,(clock-moved)/.55) : 1;
-  if (k < 1){                        // the dot glides to its new place so little eyes can follow
-    const s = k*k*(3-2*k);
-    x = from.x + (to.x-from.x)*s; y = from.y + (to.y-from.y)*s;
-  }
-  const r = Math.min(34, box.s*.09) + Math.sin(clock*3.2)*3;
-  const ring = (clock*.8)%1;
-  g.strokeStyle = p.colour; g.lineWidth = 3;
-  g.globalAlpha = 1-ring; circle(x,y,r+ring*34); g.stroke();
-  g.globalAlpha = 1; g.fillStyle = p.colour; circle(x,y,r); g.fill();
-}
+const circle = (x,y,r) => { g.beginPath(); g.arc(x,y,r,0,Math.PI*2); };
 
 function frame(now){
   const dt = Math.min(.05, (now-last)/1000 || 0); last = now; clock += dt;
-
   g.clearRect(0,0,W,H);
 
-  if (state === 'done' && clock-since > 12) next();
-  if (state === 'leaving' && clock-since > 1.4){
-    pic = (pic+1) % PICTURES.length; step = 0; from = null; state = 'play';
+  rings = rings.filter(r => (r.age += dt) < 1);
+  rings.forEach(r => {
+    g.globalAlpha = .5*(1-r.age); g.strokeStyle = r.c; g.lineWidth = 2;
+    circle(r.x, r.y, radius() + r.age*60); g.stroke();
+  });
+
+  const {x,y} = dotNow(), c = colour(), R = radius() + Math.sin(clock*2.6)*2.5;
+  const glow = g.createRadialGradient(x,y,R*.8,x,y,R*3.2);
+  glow.addColorStop(0, c+'55'); glow.addColorStop(1, c+'00');
+  g.globalAlpha = 1; g.fillStyle = glow; circle(x,y,R*3.2); g.fill();
+  g.fillStyle = c; circle(x,y,R); g.fill();
+
+  const f = friends();                              // little moons circling the dot
+  for (let i=0;i<f;i++){
+    const a = clock*.9 + i*Math.PI*2/f, o = R + 22;
+    g.fillStyle = COLOURS[(i+1) % COLOURS.length];
+    circle(x + Math.cos(a)*o, y + Math.sin(a)*o, 6); g.fill();
   }
 
-  drawPicture();
-  if (state === 'play') drawDot();
-
   sparks.forEach(s => {
-    s.x += s.vx*dt*60; s.y += s.vy*dt*60; s.life -= dt*1.3;
-    g.globalAlpha = Math.max(0,s.life); g.fillStyle = s.colour; circle(s.x,s.y,3); g.fill();
+    s.x += s.vx*dt*60; s.y += s.vy*dt*60; s.life -= dt*1.1;
+    g.globalAlpha = Math.max(0,s.life); g.fillStyle = s.c; circle(s.x,s.y,2.5); g.fill();
   });
   sparks = sparks.filter(s => s.life > 0);
   g.globalAlpha = 1;
-
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
