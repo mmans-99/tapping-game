@@ -1,6 +1,6 @@
 // Saves the game on the device so it also works with no internet.
 // Online, it always fetches the newest version first.
-const CACHE = 'tapping-game-v4';
+const CACHE = 'tapping-game-v5';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))));
 self.addEventListener('fetch', e => {

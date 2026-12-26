@@ -22,6 +22,20 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #fact{position:fixed;left:50%;bottom:calc(58px + env(safe-area-inset-bottom));transform:translateX(-50%);
   width:min(88vw,480px);text-align:center;font-size:18px;line-height:1.4;opacity:0;transition:opacity 1s;pointer-events:none}
 #fact.show{opacity:.8}
+#open{position:fixed;right:14px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2;border:1px solid #ffffff33;
+  border-radius:24px;background:#000;color:#fff8e7;font:600 18px system-ui,sans-serif;padding:8px 16px;cursor:pointer}
+#open.ready{border-color:#ffd166;box-shadow:0 0 14px #ffd16688}
+#shop{position:fixed;inset:0;z-index:5;background:#000;display:none;overflow:auto;padding:24px 16px;text-align:center;touch-action:pan-y}
+#shop.show{display:block}
+#have{font-size:28px;margin-bottom:16px}
+#items{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;max-width:520px;margin:0 auto}
+.item,#close,#reset{border:1px solid #ffffff33;border-radius:18px;background:#111;color:#fff8e7;font:15px system-ui,sans-serif;padding:12px;cursor:pointer}
+.item b{display:block;font-size:34px;font-weight:400}
+.item small{display:block;margin-top:4px;color:#ffd166;font-size:15px}
+.item:disabled{opacity:.35}
+.item.on{border-color:#7ce8b2}
+#close{display:block;margin:20px auto 0;padding:14px 40px;font-size:18px}
+#reset{margin-top:28px;border:0;background:none;opacity:.4;font-size:13px}
 </style>
 </head>
 <body>
@@ -30,6 +44,13 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="tune"></div>
 <div id="fact" role="status" aria-live="polite"></div>
 <button id="sound">sound on</button>
+<button id="open" aria-label="Open the star shop">⭐ <span id="stars">0</span></button>
+<div id="shop">
+  <div id="have"></div>
+  <div id="items"></div>
+  <button id="close">Back to tapping</button>
+  <button id="reset">Grown-ups: hold to start again</button>
+</div>
 
 <script>
 'use strict';
@@ -62,9 +83,26 @@ const FACTS = [
 const COLOURS = ['#eef2ff','#ffd166','#7ce8b2','#60ccff','#c092ff','#ff8fab','#ffa05c'];
 const PER_FRIEND = 10, MAX_FRIENDS = 6, MAX_SPARKS = 160;
 
+// The star shop. Stars are earned by tapping only; no real money is involved.
+const SHOP = [
+  {id:'boom',   icon:'🎆', name:'Fireworks',    price:[30], again:true},
+  {id:'face',   icon:'😊', name:'Smiley face',  price:[40]},
+  {id:'star',   icon:'🌟', name:'Star shape',   price:[60]},
+  {id:'heart',  icon:'💖', name:'Heart shape',  price:[80]},
+  {id:'bells',  icon:'🔔', name:'Bell sounds',  price:[100]},
+  {id:'rainbow',icon:'🌈', name:'Rainbow',      price:[150]},
+  {id:'helper', icon:'🐝', name:'Helper bee',   price:[120,250,500]},
+  {id:'double', icon:'✨', name:'Double stars', price:[200]}
+];
+const KEY = 'tapping-game';
+let save = {count:0, stars:0, tune:0, step:0, owned:{}, on:{}};
+try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
+const owned = id => save.owned[id] || 0;
+
 const $ = id => document.getElementById(id);
 const canvas = $('sky'), g = canvas.getContext('2d');
-let W, H, count = 0, clock = 0, last = 0, factIndex = 0, factTimer;
+let W, H, count = save.count, beeTime = 0, clock = 0, last = 0, factIndex = 0, factTimer;
 let pos = {u:.5, v:.5}, from = pos, moved = -9;     // dot position as a share of the play area
 let sparks = [], rings = [];
 
@@ -112,7 +150,7 @@ const TUNES = [
   ['Baa, Baa, Black Sheep', 'C C G G A B C5 A G F F E E D D C']
 ].map(([name, notes]) => ({name, notes: notes.split(' ')}));
 const HZ = {G3:196, C:261.63, D:293.66, E:329.63, F:349.23, G:392, A:440, B:493.88, C5:523.25};
-let tune = 0, step = 0;
+let tune = save.tune % TUNES.length, step = save.step % TUNES[tune].notes.length;
 function unlock(){
   const A = window.AudioContext || window.webkitAudioContext;
   if (!A) return;
@@ -122,7 +160,7 @@ function unlock(){
 function note(freq, delay=0, vol=.2){
   if (!ac || !soundOn) return;
   const t = ac.currentTime + delay;
-  [[1,vol],[2,vol*.18]].forEach(([m,v]) => {
+  (save.on.bells ? [[2,vol*.6],[5.4,vol*.12]] : [[1,vol],[2,vol*.18]]).forEach(([m,v]) => {
     const o = ac.createOscillator(), e = ac.createGain();
     o.frequency.value = freq*m;
     e.gain.setValueAtTime(.0001, t);
@@ -157,6 +195,7 @@ canvas.addEventListener('pointerdown', e => {
   }
   const c = colour();
   $('count').textContent = ++count;
+  earn(owned('double') ? 2 : 1);
   burst(d.x, d.y, c, 14);
   rings.push({x:d.x, y:d.y, c, age:0}); rings = rings.slice(-3);
   const t = TUNES[tune];
@@ -167,13 +206,68 @@ canvas.addEventListener('pointerdown', e => {
 
   if (count % PER_FRIEND === 0){
     const party = friends() === 0;                  // friends burst into fireworks, then start again
-    if (party) for (let i=0;i<6;i++) burst(Math.random()*W, H*(.2+Math.random()*.5), COLOURS[i+1], 26, 4);
+    if (party) fireworks();
   }
   if (MILESTONES[count]) showFact(MILESTONES[count]);
   else if (count % 25 === 0) showFact(FACTS[factIndex++ % FACTS.length]);
 
   from = {u:pos.u, v:pos.v}; pos = newSpot(); moved = clock;
+  Object.assign(save, {count, tune, step}); keep();
 });
+
+/* ---------- Star shop ---------- */
+const priceOf = it => it.price[it.again ? 0 : owned(it.id)];
+function earn(n){ save.stars += n; showStars(); }
+function showStars(){
+  $('stars').textContent = save.stars;
+  $('open').classList.toggle('ready', SHOP.some(it => priceOf(it) <= save.stars && (it.again || !owned(it.id))));
+}
+function fireworks(){
+  for (let i=0;i<6;i++) burst(Math.random()*W, H*(.2+Math.random()*.5), COLOURS[i+1], 26, 4);
+}
+function draw(){
+  $('have').textContent = '⭐ ' + save.stars;
+  $('items').textContent = '';
+  SHOP.forEach(it => {
+    const price = priceOf(it), full = !it.again && price === undefined;
+    const toggle = full && it.id !== 'helper' && it.id !== 'double';
+    const b = document.createElement('button');
+    b.className = 'item' + (save.on[it.id] ? ' on' : '');
+    const label = toggle ? (save.on[it.id] ? 'On' : 'Off') : full ? 'Got it!' : '⭐ ' + price;
+    b.innerHTML = `<b>${it.icon}</b>${it.name}<small>${label}</small>`;
+    b.disabled = full ? !toggle : price > save.stars;
+    b.onclick = () => buy(it, toggle);
+    $('items').appendChild(b);
+  });
+}
+function buy(it, toggle){
+  unlock();
+  if (toggle) setLook(it.id, !save.on[it.id]);
+  else {
+    const price = priceOf(it);
+    if (price === undefined || price > save.stars) return;
+    save.stars -= price;
+    if (it.again){ $('shop').classList.remove('show'); fireworks(); }
+    else { save.owned[it.id] = owned(it.id) + 1; setLook(it.id, true); }
+    [HZ.C, HZ.E, HZ.G].forEach((f,i) => note(f, i*.1, .12));
+  }
+  keep(); showStars(); draw();
+}
+function setLook(id, on){
+  if (on && id === 'star') save.on.heart = false;       // one shape at a time
+  if (on && id === 'heart') save.on.star = false;
+  save.on[id] = on;
+}
+$('open').onclick = () => { unlock(); draw(); $('shop').classList.add('show'); };
+$('close').onclick = () => $('shop').classList.remove('show');
+let hold;
+$('reset').onpointerdown = () => hold = setTimeout(() => {
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  location.reload();
+}, 2000);
+$('reset').onpointerup = $('reset').onpointerleave = $('reset').onpointercancel = () => clearTimeout(hold);
+$('count').textContent = count;
+showStars();
 
 $('sound').onclick = () => {
   soundOn = !soundOn; unlock();
@@ -182,6 +276,25 @@ $('sound').onclick = () => {
 
 /* ---------- Drawing ---------- */
 const circle = (x,y,r) => { g.beginPath(); g.arc(x,y,r,0,Math.PI*2); };
+function shape(x,y,R){
+  g.beginPath();
+  if (save.on.star){
+    for (let i=0;i<10;i++){
+      const a = i*Math.PI/5 - Math.PI/2, q = i%2 ? R*.6 : R*1.25;
+      g.lineTo(x + Math.cos(a)*q, y + Math.sin(a)*q);
+    }
+    g.closePath();
+  } else if (save.on.heart){
+    g.moveTo(x, y+R);
+    g.bezierCurveTo(x-R*1.8, y-R*.1, x-R*.9, y-R*1.5, x, y-R*.45);
+    g.bezierCurveTo(x+R*.9, y-R*1.5, x+R*1.8, y-R*.1, x, y+R);
+  } else g.arc(x,y,R,0,Math.PI*2);
+}
+function face(x,y,R){
+  g.fillStyle = g.strokeStyle = '#1a1a1a'; g.lineWidth = 3; g.lineCap = 'round';
+  [-1,1].forEach(side => { circle(x+side*R*.3, y-R*.18, R*.09); g.fill(); });
+  g.beginPath(); g.arc(x, y+R*.02, R*.34, .2*Math.PI, .8*Math.PI); g.stroke();
+}
 
 function frame(now){
   const dt = Math.min(.05, (now-last)/1000 || 0); last = now; clock += dt;
@@ -193,11 +306,21 @@ function frame(now){
     circle(r.x, r.y, radius() + r.age*60); g.stroke();
   });
 
-  const {x,y} = dotNow(), c = colour(), R = radius() + Math.sin(clock*2.6)*2.5;
+  const {x,y} = dotNow(), c = save.on.rainbow ? `hsl(${clock*40%360} 90% 70%)` : colour(), R = radius() + Math.sin(clock*2.6)*2.5;
   const glow = g.createRadialGradient(x,y,R*.8,x,y,R*3.2);
-  glow.addColorStop(0, c+'55'); glow.addColorStop(1, c+'00');
+  const tint = save.on.rainbow ? colour() : c;
+  glow.addColorStop(0, tint+'55'); glow.addColorStop(1, tint+'00');
   g.globalAlpha = 1; g.fillStyle = glow; circle(x,y,R*3.2); g.fill();
-  g.fillStyle = c; circle(x,y,R); g.fill();
+  g.fillStyle = c; shape(x,y,R); g.fill();
+  if (save.on.face) face(x,y,R);
+
+  const bees = owned('helper');                     // each bee brings a star every 4 seconds
+  if (bees && !$('shop').classList.contains('show') && (beeTime += dt) > 4){ beeTime = 0; earn(bees); keep(); }
+  g.font = '22px system-ui'; g.textAlign = 'center';
+  for (let i=0;i<bees;i++){
+    const a = -clock*.6 + i*Math.PI*2/bees;
+    g.fillText('🐝', x + Math.cos(a)*(R+46), y + Math.sin(a)*(R+46) + 8);
+  }
 
   const f = friends();                              // little moons circling the dot
   for (let i=0;i<f;i++){
