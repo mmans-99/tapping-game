@@ -3,36 +3,31 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0b1030">
+<meta name="theme-color" content="#000000">
 <title>Tapping Game</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-html,body{height:100%;overflow:hidden;background:#0b1030;color:#fff8e7;touch-action:none;
+html,body{height:100%;overflow:hidden;background:#000000;color:#fff8e7;touch-action:none;
   font-family:ui-rounded,"Nunito","Quicksand",system-ui,sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
-.btn{position:fixed;top:calc(12px + env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;z-index:2;
-  border:1px solid #ffffff33;background:#ffffff14;color:#fff;font-size:22px;cursor:pointer}
-.btn.off{opacity:.4;text-decoration:line-through}
-#sound{right:12px}
-#voice{left:12px}
+.btn{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;width:48px;height:48px;z-index:2;
+  border:0;background:none;font-size:20px;cursor:pointer;opacity:.4;filter:grayscale(1)}
 #count{position:fixed;top:calc(20px + env(safe-area-inset-top));left:0;right:0;text-align:center;
-  font-size:22px;font-weight:700;pointer-events:none}
+  font-size:18px;font-weight:600;opacity:.5;pointer-events:none}
 #card{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));width:min(92vw,520px);
-  transform:translate(-50%,20px);opacity:0;pointer-events:none;transition:.6s;text-align:center;
-  padding:16px 20px;border-radius:24px;background:#1b2150ee;border:1px solid #c4b5fd55}
-#card.show{opacity:1;transform:translate(-50%,0)}
-#title{font-size:26px;font-weight:800;color:#ffd166}
-#fact{font-size:18px;line-height:1.4;margin-top:6px}
+  transform:translate(-50%,0);opacity:0;pointer-events:none;transition:opacity .8s;text-align:center;padding:8px}
+#card.show{opacity:1}
+#title{font-size:24px;font-weight:700}
+#fact{font-size:17px;line-height:1.4;margin-top:6px;opacity:.7}
 </style>
 </head>
 <body>
 <canvas id="sky"></canvas>
-<button class="btn" id="voice" aria-label="Read facts aloud">🗣️</button>
 <button class="btn" id="sound" aria-label="Sound">🔊</button>
-<div id="count">⭐ 0</div>
+<div id="count">0</div>
 <div id="card" role="status" aria-live="polite"><div id="title"></div><div id="fact"></div></div>
 
 <script>
@@ -76,15 +71,13 @@ let state = 'play', since = 0;       // play -> done -> leaving
 let clock = 0, last = 0, moved = 0, from = null;
 let sparks = [];
 
-// Faint background stars: a fixed number, so the sky never fills up
-const dust = Array.from({length:60}, () => [Math.random(), Math.random(), .5 + Math.random()*1.3, Math.random()*6]);
 
 function resize(){
   const r = Math.min(devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight;
   canvas.width = W*r; canvas.height = H*r;
   g.setTransform(r,0,0,r,0,0);
-  const top = 84, bottom = H > 520 ? 170 : 120;
+  const top = 72, bottom = H > 520 ? 150 : 124;
   const size = Math.min(W - 80, H - top - bottom, 620);
   box = {x:(W-size)/2, y:top + (H-top-bottom-size)/2, s:size};
 }
@@ -94,7 +87,7 @@ resize();
 const point = i => { const p = PICTURES[pic].pts[i]; return {x:box.x + p[0]*box.s, y:box.y + p[1]*box.s}; };
 
 /* ---------- Sound: soft music-box notes made in the browser ---------- */
-let ac, out, soundOn = true, voiceOn = true;
+let ac, out, soundOn = true;
 const NOTES = [261.6,293.7,329.6,392,440,523.3,587.3,659.3,784,880,1046.5,1174.7];
 function unlock(){
   const A = window.AudioContext || window.webkitAudioContext;
@@ -115,7 +108,7 @@ function note(freq, delay=0, vol=.22){
   });
 }
 function say(text){
-  if (!voiceOn || !soundOn || !window.speechSynthesis) return;
+  if (!soundOn || !window.speechSynthesis) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'en-GB'; u.rate = .85; u.pitch = 1.1;
@@ -162,7 +155,7 @@ canvas.addEventListener('pointerdown', e => {
   burst(d.x, d.y, p.colour, 18);
   note(NOTES[step % NOTES.length]);
   if (navigator.vibrate) navigator.vibrate(12);
-  $('count').textContent = '⭐ ' + (++taps);
+  $('count').textContent = ++taps;
   from = d; moved = clock; step++;
   if (step === p.pts.length) finish();
 });
@@ -171,11 +164,6 @@ $('sound').onclick = () => {
   soundOn = !soundOn; unlock();
   $('sound').textContent = soundOn ? '🔊' : '🔇';
   if (!soundOn) hush();
-};
-$('voice').onclick = () => {
-  voiceOn = !voiceOn;
-  $('voice').classList.toggle('off', !voiceOn);
-  if (!voiceOn) hush();
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) hush(); });
 
@@ -201,17 +189,16 @@ function drawPicture(){
   for (let i=0;i<step;i++){ const a = point(i); i ? g.lineTo(a.x,a.y) : g.moveTo(a.x,a.y); }
   if (state !== 'play'){
     if (!p.open) g.closePath();
-    g.globalAlpha = alpha*.22; g.fillStyle = p.colour; if (!p.open) g.fill(); g.globalAlpha = alpha;
   }
-  g.strokeStyle = p.colour; g.lineWidth = state === 'play' ? 4 : 7; g.stroke();
+  g.strokeStyle = p.colour; g.lineWidth = state === 'play' ? 2 : 3; g.stroke();
 
   for (let i=0;i<step;i++){
     const a = point(i);
     g.fillStyle = '#fff8e7';
-    starShape(a.x, a.y, 11 + Math.sin(clock*3+i)*1.5);
+    starShape(a.x, a.y, 8 + Math.sin(clock*3+i));
   }
   if (state !== 'play' && p.extra){          // finishing touches: eyes, whiskers, feelers
-    g.strokeStyle = '#fff8e7'; g.lineWidth = 5;
+    g.strokeStyle = '#fff8e7'; g.lineWidth = 3;
     p.extra.forEach(line => {
       g.beginPath();
       line.forEach(([x,y]) => g.lineTo(box.x + x*box.s, box.y + y*box.s));
@@ -233,20 +220,13 @@ function drawDot(){
   const ring = (clock*.8)%1;
   g.strokeStyle = p.colour; g.lineWidth = 3;
   g.globalAlpha = 1-ring; circle(x,y,r+ring*34); g.stroke();
-  g.globalAlpha = .25; g.fillStyle = p.colour; circle(x,y,r*1.6); g.fill();
-  g.globalAlpha = 1; circle(x,y,r); g.fill();
-  g.fillStyle = '#ffffffcc'; circle(x-r*.3,y-r*.3,r*.28); g.fill();
+  g.globalAlpha = 1; g.fillStyle = p.colour; circle(x,y,r); g.fill();
 }
 
 function frame(now){
   const dt = Math.min(.05, (now-last)/1000 || 0); last = now; clock += dt;
 
   g.clearRect(0,0,W,H);
-  dust.forEach(([x,y,r,t]) => {
-    g.globalAlpha = .25 + .2*Math.sin(clock*1.3+t);
-    g.fillStyle = '#fff'; circle(x*W,y*H,r); g.fill();
-  });
-  g.globalAlpha = 1;
 
   if (state === 'done' && clock-since > 12) next();
   if (state === 'leaving' && clock-since > 1.4){
