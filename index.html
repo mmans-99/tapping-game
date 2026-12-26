@@ -14,28 +14,28 @@ html,body{height:100%;overflow:hidden;background:#000;color:#fff8e7;touch-action
   font-family:ui-rounded,"Nunito",system-ui,sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #count{position:fixed;top:calc(18px + env(safe-area-inset-top));left:0;right:0;text-align:center;
-  font-size:44px;font-weight:300;pointer-events:none}
+  font-size:44px;font-weight:300;width:max-content;margin:0 auto}
 #tune{position:fixed;top:calc(74px + env(safe-area-inset-top));left:0;right:0;text-align:center;
   font-size:14px;opacity:.4;pointer-events:none}
-#sound{position:fixed;left:14px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2;border:0;background:none;
-  color:#fff;opacity:.35;font:14px system-ui,sans-serif;padding:10px;cursor:pointer}
-#fact{position:fixed;left:50%;bottom:calc(58px + env(safe-area-inset-bottom));transform:translateX(-50%);
+#sound{position:fixed;left:6px;top:calc(8px + env(safe-area-inset-top));z-index:2;border:0;background:none;
+  color:#fff;opacity:.35;font:13px system-ui,sans-serif;padding:10px;cursor:pointer}
+#fact{position:fixed;left:50%;bottom:calc(112px + env(safe-area-inset-bottom));transform:translateX(-50%);
   width:min(88vw,480px);text-align:center;font-size:18px;line-height:1.4;opacity:0;transition:opacity 1s;pointer-events:none}
 #fact.show{opacity:.8}
-#open{position:fixed;right:14px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2;border:1px solid #ffffff33;
-  border-radius:24px;background:#000;color:#fff8e7;font:600 18px system-ui,sans-serif;padding:8px 16px;cursor:pointer}
-#open.ready{border-color:#ffd166;box-shadow:0 0 14px #ffd16688}
-#shop{position:fixed;inset:0;z-index:5;background:#000;display:none;overflow:auto;padding:24px 16px;text-align:center;touch-action:pan-y}
-#shop.show{display:block}
-#have{font-size:28px;margin-bottom:16px}
-#items{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;max-width:520px;margin:0 auto}
-.item,#close,#reset{border:1px solid #ffffff33;border-radius:18px;background:#111;color:#fff8e7;font:15px system-ui,sans-serif;padding:12px;cursor:pointer}
-.item b{display:block;font-size:34px;font-weight:400}
-.item small{display:block;margin-top:4px;color:#ffd166;font-size:15px}
-.item:disabled{opacity:.35}
+#have{position:fixed;right:14px;top:calc(16px + env(safe-area-inset-top));font:600 18px system-ui,sans-serif;pointer-events:none}
+#items{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));z-index:2;
+  display:grid;grid-template-columns:repeat(8,1fr);gap:4px;width:min(100vw - 8px,560px)}
+.item{display:flex;flex-direction:column;align-items:center;gap:2px;height:66px;justify-content:center;
+  border:1px solid #ffffff22;border-radius:14px;background:#000;color:#ffd166;font:12px system-ui,sans-serif;cursor:pointer}
+.item b{font-size:26px;font-weight:400;line-height:1.2}
+.item.locked b,.item.locked small{opacity:.3}
+.item.ready{border-color:#ffd166;box-shadow:0 0 12px #ffd16677;animation:hop 1.4s ease-in-out infinite}
 .item.on{border-color:#7ce8b2}
-#close{display:block;margin:20px auto 0;padding:14px 40px;font-size:18px}
-#reset{margin-top:28px;border:0;background:none;opacity:.4;font-size:13px}
+@media (max-width:600px){
+  #items{grid-template-columns:repeat(4,1fr);gap:6px;width:calc(100vw - 16px)}
+  #fact{bottom:calc(158px + env(safe-area-inset-bottom))}
+}
+@keyframes hop{50%{transform:translateY(-5px)}}
 </style>
 </head>
 <body>
@@ -44,13 +44,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="tune"></div>
 <div id="fact" role="status" aria-live="polite"></div>
 <button id="sound">sound on</button>
-<button id="open" aria-label="Open the star shop">⭐ <span id="stars">0</span></button>
-<div id="shop">
-  <div id="have"></div>
-  <div id="items"></div>
-  <button id="close">Back to tapping</button>
-  <button id="reset">Grown-ups: hold to start again</button>
-</div>
+<div id="have"></div>
+<div id="items"></div>
 
 <script>
 'use strict';
@@ -117,7 +112,7 @@ resize();
 
 const radius = () => Math.max(30, Math.min(46, Math.min(W,H)*.09));
 function toScreen(p){
-  const m = radius() + 34, top = 98 + m*.6, bottom = H - (H > 520 ? 150 : 110);
+  const m = radius() + 34, top = 98 + m*.6, bottom = H - (W <= 600 ? 232 : H > 520 ? 180 : 130);
   return {x: m + p.u*Math.max(0,W-2*m), y: top + p.v*Math.max(0,bottom-top)};
 }
 function dotNow(){
@@ -155,8 +150,9 @@ function unlock(){
   const A = window.AudioContext || window.webkitAudioContext;
   if (!A) return;
   if (!ac){ ac = new A(); out = ac.createGain(); out.gain.value = .7; out.connect(ac.destination); }
-  if (ac.state === 'suspended') ac.resume();
+  if (ac.state !== 'running') ac.resume();
 }
+['pointerup','touchend','click','keydown'].forEach(type => addEventListener(type, unlock, true));
 function note(freq, delay=0, vol=.2){
   if (!ac || !soundOn) return;
   const t = ac.currentTime + delay;
@@ -218,54 +214,53 @@ canvas.addEventListener('pointerdown', e => {
 /* ---------- Star shop ---------- */
 const priceOf = it => it.price[it.again ? 0 : owned(it.id)];
 function earn(n){ save.stars += n; showStars(); }
-function showStars(){
-  $('stars').textContent = save.stars;
-  $('open').classList.toggle('ready', SHOP.some(it => priceOf(it) <= save.stars && (it.again || !owned(it.id))));
-}
 function fireworks(){
   for (let i=0;i<6;i++) burst(Math.random()*W, H*(.2+Math.random()*.5), COLOURS[i+1], 26, 4);
 }
-function draw(){
+const buttons = SHOP.map(it => {
+  const b = document.createElement('button');
+  b.className = 'item';
+  b.setAttribute('aria-label', it.name);
+  b.innerHTML = `<b>${it.icon}</b><small></small>`;
+  b.onpointerdown = e => { e.preventDefault(); unlock(); buy(it); };
+  $('items').appendChild(b);
+  return b;
+});
+function showStars(){
   $('have').textContent = '⭐ ' + save.stars;
-  $('items').textContent = '';
-  SHOP.forEach(it => {
-    const price = priceOf(it), full = !it.again && price === undefined;
+  SHOP.forEach((it, i) => {
+    const b = buttons[i], price = priceOf(it), full = !it.again && price === undefined;
     const toggle = full && it.id !== 'helper' && it.id !== 'double';
-    const b = document.createElement('button');
-    b.className = 'item' + (save.on[it.id] ? ' on' : '');
-    const label = toggle ? (save.on[it.id] ? 'On' : 'Off') : full ? 'Got it!' : '⭐ ' + price;
-    b.innerHTML = `<b>${it.icon}</b>${it.name}<small>${label}</small>`;
-    b.disabled = full ? !toggle : price > save.stars;
-    b.onclick = () => buy(it, toggle);
-    $('items').appendChild(b);
+    b.classList.toggle('on', !!save.on[it.id]);
+    b.classList.toggle('ready', !full && price <= save.stars);
+    b.classList.toggle('locked', !full && price > save.stars);
+    b.lastChild.textContent = toggle ? (save.on[it.id] ? 'on' : 'off') : full ? '✓' : price;
   });
 }
-function buy(it, toggle){
-  unlock();
-  if (toggle) setLook(it.id, !save.on[it.id]);
-  else {
-    const price = priceOf(it);
-    if (price === undefined || price > save.stars) return;
+function buy(it){
+  const price = priceOf(it);
+  if (!it.again && price === undefined){                      // already owned: switch it on or off
+    if (it.id !== 'helper' && it.id !== 'double') setLook(it.id, !save.on[it.id]);
+  } else {
+    if (price > save.stars) return note(HZ.C, 0, .08);        // not yet: just a soft note
     save.stars -= price;
-    if (it.again){ $('shop').classList.remove('show'); fireworks(); }
+    if (it.again) fireworks();
     else { save.owned[it.id] = owned(it.id) + 1; setLook(it.id, true); }
     [HZ.C, HZ.E, HZ.G].forEach((f,i) => note(f, i*.1, .12));
   }
-  keep(); showStars(); draw();
+  keep(); showStars();
 }
 function setLook(id, on){
   if (on && id === 'star') save.on.heart = false;       // one shape at a time
   if (on && id === 'heart') save.on.star = false;
   save.on[id] = on;
 }
-$('open').onclick = () => { unlock(); draw(); $('shop').classList.add('show'); };
-$('close').onclick = () => $('shop').classList.remove('show');
 let hold;
-$('reset').onpointerdown = () => hold = setTimeout(() => {
+$('count').onpointerdown = () => hold = setTimeout(() => {
   try { localStorage.removeItem(KEY); } catch (e) {}
   location.reload();
-}, 2000);
-$('reset').onpointerup = $('reset').onpointerleave = $('reset').onpointercancel = () => clearTimeout(hold);
+}, 4000);
+$('count').onpointerup = $('count').onpointerleave = $('count').onpointercancel = () => clearTimeout(hold);
 $('count').textContent = count;
 showStars();
 
@@ -315,7 +310,7 @@ function frame(now){
   if (save.on.face) face(x,y,R);
 
   const bees = owned('helper');                     // each bee brings a star every 4 seconds
-  if (bees && !$('shop').classList.contains('show') && (beeTime += dt) > 4){ beeTime = 0; earn(bees); keep(); }
+  if (bees && !document.hidden && (beeTime += dt) > 4){ beeTime = 0; earn(bees); keep(); }
   g.font = '22px system-ui'; g.textAlign = 'center';
   for (let i=0;i<bees;i++){
     const a = -clock*.6 + i*Math.PI*2/bees;
