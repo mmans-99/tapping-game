@@ -15,6 +15,8 @@ html,body{height:100%;overflow:hidden;background:#000;color:#fff8e7;touch-action
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #count{position:fixed;top:calc(18px + env(safe-area-inset-top));left:0;right:0;text-align:center;
   font-size:44px;font-weight:300;pointer-events:none}
+#tune{position:fixed;top:calc(74px + env(safe-area-inset-top));left:0;right:0;text-align:center;
+  font-size:14px;opacity:.4;pointer-events:none}
 #sound{position:fixed;left:14px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2;border:0;background:none;
   color:#fff;opacity:.35;font:14px system-ui,sans-serif;padding:10px;cursor:pointer}
 #fact{position:fixed;left:50%;bottom:calc(58px + env(safe-area-inset-bottom));transform:translateX(-50%);
@@ -25,6 +27,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <body>
 <canvas id="sky"></canvas>
 <div id="count">0</div>
+<div id="tune"></div>
 <div id="fact" role="status" aria-live="polite"></div>
 <button id="sound">sound on</button>
 
@@ -76,7 +79,7 @@ resize();
 
 const radius = () => Math.max(30, Math.min(46, Math.min(W,H)*.09));
 function toScreen(p){
-  const m = radius() + 34, top = 80 + m*.6, bottom = H - (H > 520 ? 150 : 110);
+  const m = radius() + 34, top = 98 + m*.6, bottom = H - (H > 520 ? 150 : 110);
   return {x: m + p.u*Math.max(0,W-2*m), y: top + p.v*Math.max(0,bottom-top)};
 }
 function dotNow(){
@@ -98,8 +101,18 @@ const friends = () => Math.floor(count/PER_FRIEND) % (MAX_FRIENDS+1);
 
 /* ---------- Sound: soft music-box notes made in the browser ---------- */
 let ac, out, soundOn = true;
-const NOTES = [261.6,293.7,329.6,392,440,523.3,587.3,659.3,784];
-const TUNE = [0,2,3,4,3,2,1,0,2,3,5,4,3,2,1,2,3,4,5,6,7,6,5,4,3,5,7,8,7,6,5,4];
+// Traditional tunes, one note per tap. 5 means an octave up, 3 an octave down.
+const TUNES = [
+  ['Twinkle Twinkle Little Star', 'C C G G A A G F F E E D D C G G F F E E D G G F F E E D C C G G A A G F F E E D D C'],
+  ['Brahms\' Lullaby', 'E E G E E G E G C5 B A A G D E F D D E F D F B A G B C5 C C C5 A F G E C F G A G C C C5 A F G E C F E D C'],
+  ['Frère Jacques', 'C D E C C D E C E F G E F G G A G F E C G A G F E C C G3 C C G3 C'],
+  ['Row, Row, Row Your Boat', 'C C C D E E D E F G C5 C5 C5 G G G E E E C C C G F E D C'],
+  ['Mary Had a Little Lamb', 'E D C D E E E D D D E G G E D C D E E E E D D E D C'],
+  ['London Bridge', 'G A G F E F G D E F E F G G A G F E F G D G E C'],
+  ['Baa, Baa, Black Sheep', 'C C G G A B C5 A G F F E E D D C']
+].map(([name, notes]) => ({name, notes: notes.split(' ')}));
+const HZ = {G3:196, C:261.63, D:293.66, E:329.63, F:349.23, G:392, A:440, B:493.88, C5:523.25};
+let tune = 0, step = 0;
 function unlock(){
   const A = window.AudioContext || window.webkitAudioContext;
   if (!A) return;
@@ -146,14 +159,14 @@ canvas.addEventListener('pointerdown', e => {
   $('count').textContent = ++count;
   burst(d.x, d.y, c, 14);
   rings.push({x:d.x, y:d.y, c, age:0}); rings = rings.slice(-3);
-  const n = TUNE[(count-1) % TUNE.length];
-  note(NOTES[n]);
-  if (friends() >= 3) note(NOTES[n]*1.5, .12, .05);   // the music fills out as friends arrive
+  const t = TUNES[tune];
+  $('tune').textContent = t.name;
+  note(HZ[t.notes[step]]);
+  if (++step === t.notes.length){ step = 0; tune = (tune+1) % TUNES.length; }   // on to the next song
   if (navigator.vibrate) navigator.vibrate(12);
 
   if (count % PER_FRIEND === 0){
     const party = friends() === 0;                  // friends burst into fireworks, then start again
-    [0,2,3,5].forEach((k,i) => note(NOTES[k], .2+i*.13, .1));
     if (party) for (let i=0;i<6;i++) burst(Math.random()*W, H*(.2+Math.random()*.5), COLOURS[i+1], 26, 4);
   }
   if (MILESTONES[count]) showFact(MILESTONES[count]);
